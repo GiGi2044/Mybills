@@ -1,5 +1,7 @@
 class BillsController < ApplicationController
   before_action :authenticate_user!
+  before_action :set_bill, only: [:show, :edit, :update, :destroy, :update_status, :send_email, :pdf]
+  before_action :set_template, only: [:new, :create]
   def index
     if params[:query].present?
       @bills = current_user.bills.search_by_bill_date_and_status(params[:query])
@@ -9,14 +11,13 @@ class BillsController < ApplicationController
 
   end
 
+  # The "ready to send" page shown right after an invoice is created.
   def show
-    @bill = Bill.find(params[:id])
   end
 
   def new
-    @bill = Bill.new
+    @bill = @template.build
     @client = Client.new
-    @services = Service.new
     @clients = current_user.clients.active
     @services = current_user.services.active
   end
@@ -37,7 +38,7 @@ class BillsController < ApplicationController
     @bill.user_account_number = current_user.account_number
     @bill.user_phone_number = current_user.phone_number
 
-    selected_client = Client.find_by(id: bill_params[:client_id])
+    selected_client = current_user.clients.find_by(id: bill_params[:client_id])
 
     if selected_client
       # If a client is found, assign the client's details to the bill
@@ -62,7 +63,7 @@ class BillsController < ApplicationController
 
     respond_to do |format|
       if @bill.save
-        format.html { redirect_to bills_path, notice: 'Invoice was successfully created' }
+        format.html { redirect_to bill_path(@bill), notice: "Invoice ##{@bill.customer_bill_number} created. Check it and send it below." }
         format.json { render :show, status: :created, location: @bill }
       else
         puts @bill.errors.full_messages
@@ -73,7 +74,6 @@ class BillsController < ApplicationController
   end
 
   def edit
-    @bill = Bill.find(params[:id])
     @services = Service.new
     @clients = current_user.clients.active
     @services = current_user.services.active
@@ -81,23 +81,20 @@ class BillsController < ApplicationController
   end
 
   def update
-    @bill = Bill.find(params[:id])
     @clients = current_user.clients.active
     @services = current_user.services.active
 
 
     @bill.update(bill_params)
-    redirect_to bills_path, notice: 'Invoice was successfully updated'
+    redirect_to bill_path(@bill), notice: 'Invoice was successfully updated'
   end
 
   def destroy
-    @bill = Bill.find(params[:id])
     @bill.destroy
-    redirect_to bill_path, notice: 'Invoice was successfully destroyed'
+    redirect_to bills_path, notice: 'Invoice was successfully destroyed'
   end
 
   def update_status
-    @bill = Bill.find(params[:id])
     if @bill.update(status: params[:bill][:status])
       redirect_to bills_path, notice: 'Status updated successfully'
     else
@@ -115,10 +112,19 @@ class BillsController < ApplicationController
   end
 
   def send_email
-    @bill = Bill.find(params[:id])
     @client = @bill.client
 
-    @bill.update(status: 'sent') if @bill.status == 'unsent'
+    # The send page lets the user adjust recipient, CC and subject before sending.
+    if params[:bill].present?
+      @bill.assign_attributes(params.require(:bill).permit(:client_email, :cc, :subject))
+      if @bill.client_email.blank?
+        redirect_to bill_path(@bill), alert: 'Please enter the email address to send the invoice to'
+        return
+      end
+      @bill.save!
+    end
+
+    @bill.update(status: 'sent') if @bill.status.blank? || @bill.status == 'unsent'
     pdf_document = generate_pdf(@bill, current_user)
     UserMailer.send_bill_email(@bill, @client, current_user, pdf_document).deliver_now
 
@@ -129,12 +135,21 @@ class BillsController < ApplicationController
   end
 
   def pdf
-    @bill = Bill.find(params[:id])
     pdf_document = generate_pdf(@bill, current_user)
     send_data(pdf_document.render, filename: "bill.pdf", type: "application/pdf", disposition: "inline")
   end
 
   private
+
+  # Only ever load the signed-in user's own bills.
+  def set_bill
+    @bill = current_user.bills.find(params[:id])
+  end
+
+  def set_template
+    @template = InvoiceTemplate.new(current_user)
+    @last_bill = @template.last_bill
+  end
 
   def generate_pdf(bill, user)
     client = bill.client
@@ -356,10 +371,16 @@ class BillsController < ApplicationController
 
 
   def bill_params
-    params.require(:bill).permit(:currency, :subject, :cc, :user_email, :user_fullname, :user_street, :user_bank_name, :user_iban,
+    permitted = params.require(:bill).permit(:currency, :subject, :cc, :user_email, :user_fullname, :user_street, :user_bank_name, :user_iban,
     :user_phone_number, :user_city, :user_business_name, :user_account_number,
     :user_bic, :client_name, :client_address, :client_email, :client_phone, :client_city, :contact_name, :user_id,
     :client_id, :bill_date, :amount, :description, :days_worked, :rate, :status, service_ids: [],
     )
+    # Only allow the user's own services on their bills.
+    if permitted.key?(:service_ids)
+      own_ids = current_user.services.ids.map(&:to_s)
+      permitted[:service_ids] = Array(permitted[:service_ids]).map(&:to_s) & own_ids
+    end
+    permitted
   end
 end

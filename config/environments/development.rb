@@ -74,15 +74,22 @@ Rails.application.configure do
   # Raise error when a before_action's only/except options reference missing actions
   config.action_controller.raise_on_missing_callback_actions = true
 
-config.action_mailer.delivery_method = :smtp
-config.action_mailer.smtp_settings = {
-  address:              "smtp-relay.brevo.com",
-  port:                 587,
-  user_name:            ENV.fetch("BREVO_SMTP_LOGIN"), # Brevo SMTP login (email shown in Brevo's SMTP tab)
-  password:             ENV.fetch("BREVO_SMTP_KEY"),   # Brevo SMTP key (not your account password)
-  authentication:       :login,
-  enable_starttls_auto: true
-}
+  # Use Brevo only when its credentials are set; otherwise write emails to tmp/mails
+  # so local testing never sends real email.
+  if ENV["BREVO_SMTP_LOGIN"].present? && ENV["BREVO_SMTP_KEY"].present?
+    config.action_mailer.delivery_method = :smtp
+    config.action_mailer.smtp_settings = {
+      address:              "smtp-relay.brevo.com",
+      port:                 587,
+      user_name:            ENV.fetch("BREVO_SMTP_LOGIN"), # Brevo SMTP login (email shown in Brevo's SMTP tab)
+      password:             ENV.fetch("BREVO_SMTP_KEY"),   # Brevo SMTP key (not your account password)
+      authentication:       :login,
+      enable_starttls_auto: true
+    }
+  else
+    config.action_mailer.delivery_method = :file
+    config.action_mailer.file_settings = { location: Rails.root.join("tmp/mails") }
+  end
 
   config.action_mailer.default_url_options = {:host =>'https://justinvoice.it'}
 end

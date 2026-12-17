@@ -37,7 +37,14 @@
     </div>
 
 
-    <div class="custom-form">
+  <div class="invoice-layout">
+    <div class="custom-form invoice-layout__form">
+    <% if @last_bill %>
+      <p class="template-note">
+        Filled in from your last invoice (#<%= @last_bill.customer_bill_number %>, <%= @last_bill.bill_date&.strftime("%d-%m-%y") %>).
+        Months in the description and subject have been moved forward. Check them, then create.
+      </p>
+    <% end %>
     <%= simple_form_for(@bill) do |f| %>
       <h2 class="bill_form_subtitles"> Client </h2>
       <div id="client-select-wrapper" class="<%= 'error-field' if @bill.errors[:client_id].present? %>">
@@ -59,8 +66,34 @@
       <%= f.input :bill_date, label: 'Invoice date' %>
       <%= f.input :description %>
       <%= f.input :currency, collection: ["CHF", "USD", "EUR", "GBP"], prompt: "Select Currency" %>
+      <h2 class="bill_form_subtitles"> Email </h2>
+      <%= f.input :subject, label: 'Email subject' %>
+      <%= f.input :cc, label: 'Cc (Separate with " , ")' %>
       <br>
       <%= f.button :submit, 'Create Invoice', class: 'btn btn-primary p-3' %>
+    <% end %>
+    </div>
+
+    <% if @last_bill %>
+      <aside class="last-invoice">
+        <h2 class="last-invoice__title">Your last invoice</h2>
+        <dl>
+          <dt>Invoice #</dt><dd><%= @last_bill.customer_bill_number %></dd>
+          <dt>Date</dt><dd><%= @last_bill.bill_date&.strftime("%d-%m-%y") %></dd>
+          <dt>Client</dt><dd><%= @last_bill.client_name %></dd>
+          <dt>Description</dt><dd><%= @last_bill.description.presence || "—" %></dd>
+          <dt>Email subject</dt><dd><%= @last_bill.subject.presence || "—" %></dd>
+          <dt>Cc</dt><dd><%= @last_bill.cc.presence || "—" %></dd>
+          <dt>Services</dt>
+          <dd>
+            <% @last_bill.services.each do |service| %>
+              <div><%= service.description %> (<%= service.days_worked %> × <%= service.rate %>)</div>
+            <% end %>
+          </dd>
+          <dt>Amount</dt><dd><%= @last_bill.currency %> <%= @last_bill.grand_total %></dd>
+        </dl>
+        <%= link_to "View its PDF", bill_pdf_path(@last_bill), target: "_blank", rel: "noopener" %>
+      </aside>
     <% end %>
   </div>
 
@@ -75,7 +108,8 @@
       });
 
       document.getElementById('client_id_select').addEventListener('change', function(event) {
-        document.getElementById('client-error-message').style.display = 'none';
+        var message = document.getElementById('client-error-message');
+        if (message) message.style.display = 'none';
       });
     </script>
   </div>

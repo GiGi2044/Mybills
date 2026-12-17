@@ -9,7 +9,7 @@ class ServicesController < ApplicationController
   end
 
   def show
-    @service = Service.find(params[:id])
+    @service = current_user.services.find(params[:id])
   end
 
   def new
@@ -35,11 +35,11 @@ class ServicesController < ApplicationController
   end
 
   def edit
-    @service = Service.find(params[:id])
+    @service = current_user.services.find(params[:id])
   end
 
   def update
-    original_service = Service.find(params[:id])
+    original_service = current_user.services.find(params[:id])
 
     # Clone the original service and apply updates
     new_service = original_service.dup
@@ -58,7 +58,7 @@ class ServicesController < ApplicationController
   end
 
   def destroy
-    @service = Service.find(params[:id])
+    @service = current_user.services.find(params[:id])
     @service.update(deleted_at: Time.current) # Soft delete
     redirect_to services_path, notice: 'Service was successfully deleted'
   end

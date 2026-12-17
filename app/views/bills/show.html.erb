@@ -1,14 +1,35 @@
-<h1>Bills#show</h1>
-<p>Find me in app/views/bills/show.html.erb</p>
-<%= @bill.client.client_name %>
-<br>
-<%= @bill.bill_date.strftime("%d-%m-%y") %>
-<br>
-<%= @bill.description %>
-<br>
-<%= @bill.days_worked %>
-<br>
-<%= @bill.rate %>
-<br>
-<%= @bill.grand_total %>
-<%= link_to "View pdf", bill_pdf_path(@bill) %>
+<div class="container send-page">
+  <h1 class="page_titles">Invoice #<%= @bill.customer_bill_number %> for <%= @bill.client_name %></h1>
+  <p class="send-page__meta">
+    <%= @bill.bill_date&.strftime("%d-%m-%y") %> ·
+    <%= @bill.currency %> <%= @bill.grand_total %> ·
+    <% if @bill.status.present? && @bill.status != 'unsent' %>
+      <span class="badge bg-success"><%= @bill.status.capitalize %></span>
+    <% else %>
+      <span class="badge bg-secondary">Not sent yet</span>
+    <% end %>
+  </p>
+
+  <div class="send-page__layout">
+    <section class="custom-form send-page__email">
+      <h2 class="bill_form_subtitles">Send it now</h2>
+      <%= simple_form_for(@bill, url: send_email_bill_path(@bill), method: :post) do |f| %>
+        <%= f.input :client_email, label: 'To', required: true %>
+        <%= f.input :cc, label: 'Cc (Separate with " , ")' %>
+        <%= f.input :subject, label: 'Subject', placeholder: 'Your Bill' %>
+        <p class="send-page__hint">The invoice PDF is attached to the email.</p>
+        <%= f.button :submit, (@bill.status == 'sent' ? 'Send again' : 'Send invoice'), class: 'btn btn-success p-3', data: { turbo_submits_with: 'Sending…' } %>
+      <% end %>
+
+      <div class="send-page__links">
+        <%= link_to "Edit invoice", edit_bill_path(@bill), class: "btn btn-outline-primary" %>
+        <%= link_to "Open PDF", bill_pdf_path(@bill), target: "_blank", rel: "noopener", class: "btn btn-outline-primary" %>
+        <%= link_to "Back to all invoices", bills_path, class: "btn btn-outline-primary" %>
+      </div>
+    </section>
+
+    <section class="send-page__preview">
+      <iframe src="<%= bill_pdf_path(@bill) %>" title="Invoice PDF preview"></iframe>
+    </section>
+  </div>
+</div>
